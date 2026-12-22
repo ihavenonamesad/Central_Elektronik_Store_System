@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Cash drawer{% endblock %}
+
+{% block content %}
+    <h1>Cash drawer</h1>
+    <p class="subtitle">Open the drawer when your shift starts and count it when it ends.</p>
+
+    {% if shift %}
+        <div class="card section">
+            <div class="card-head">
+                <h2>Drawer is open</h2>
+                <span class="badge badge-cash">Open</span>
+            </div>
+            <p class="muted">
+                Opened by {{ shift['opened_by'] }} on {{ shift['opened_at'].strftime('%d %b %Y, %H:%M') }}.
+                Cash at the start: {{ shift['opening_cash']|Rp }}.
+            </p>
+
+            {% if info %}
+                <div class="summary">
+                    <div class="summary-row"><span>Cash sales so far</span><span>{{ info.cash_sales|Rp }}</span></div>
+                    <div class="summary-row"><strong>Should be in the drawer</strong><strong>{{ info.expected|Rp }}</strong></div>
+                </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('close_drawer') }}" class="drawer-form"
+                  onsubmit="return confirm('Close the drawer? Make sure you counted all the cash.');">
+                <div class="field">
+                    <label for="counted_cash">Cash counted in the drawer (Rp)</label>
+                    <input id="counted_cash" name="counted_cash" type="number" min="0" step="0.01"
+                           inputmode="decimal" required>
+                    <small class="muted">Count everything in the drawer, including the {{ shift['opening_cash']|Rp(0) }} that stays.</small>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Close drawer</button>
+                </div>
+            </form>
+        </div>
+    {% else %}
+        <div class="card section">
+            <div class="card-head">
+                <h2>Drawer is closed</h2>
+            </div>
+            <p class="muted">Orders can't be submitted until the drawer is open.</p>
+
+            <form method="POST" action="{{ url_for('open_drawer') }}" class="drawer-form"
+                onsubmit="return confirm('Is there exactly {{ float_cash|Rp(0) }} in the drawer?');">
+                <p>The drawer must start with <strong>{{ float_cash|Rp(0) }}</strong>. Count it before you open.</p>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Open drawer</button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+
+    {% if last %}
+        <p class="muted">Last closed by {{ last['closed_by'] }} on {{ last['closed_at'].strftime('%d %b %Y, %H:%M') }}.</p>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Suppliers{% endblock %}
+
+{% block content %}
+    <h1>Suppliers</h1>
+    <p class="subtitle">The shops and people you buy stock from.</p>
+
+    <!-- Add / Edit form -->
+    <div class="card section">
+        <div class="card-head">
+            <h2>{{ 'Edit supplier' if editing else 'Add supplier' }}</h2>
+        </div>
+
+        <form method="POST"
+              action="{{ url_for('update_supplier', supplier_id=editing['id']) if editing else url_for('add_supplier') }}"
+              class="asset-form">
+
+            <div class="field">
+                <label for="name">Name</label>
+                <input id="name" name="name" type="text" required maxlength="100" autocomplete="off"
+                       value="{{ editing['name'] if editing else '' }}">
+            </div>
+
+            <div class="field">
+                <label for="person">Contact person</label>
+                <input id="person" name="person" type="text" maxlength="100" autocomplete="off"
+                       placeholder="Optional"
+                       value="{{ editing['person'] if editing else '' }}">
+            </div>
+
+            <div class="field">
+                <label for="phone">Phone</label>
+                <input id="phone" name="phone" type="tel" maxlength="30" autocomplete="off"
+                       value="{{ editing['phone'] if editing else '' }}">
+            </div>
+
+            <div class="field">
+                <label for="notes">Notes</label>
+                <input id="notes" name="notes" type="text" maxlength="255" autocomplete="off"
+                       value="{{ editing['notes'] if editing else '' }}">
+            </div>
+
+            <div class="form-actions">
+                <button class="btn" type="submit">{{ 'Save changes' if editing else 'Add supplier' }}</button>
+                {% if editing %}
+                    <a class="btn btn-outline" href="{{ url_for('suppliers') }}">Cancel</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Search (filters as you type) -->
+    <form class="filter-bar" onsubmit="return false;">
+        <div class="field grow">
+            <label for="search">Search</label>
+            <input id="search" type="search" placeholder="Name, contact, phone, or notes" autocomplete="off">
+        </div>
+    </form>
+
+    <!-- Table -->
+    <div class="card section table-card">
+        {% if suppliers %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Contact</th>
+                        <th>Phone</th>
+                        <th>Notes</th>
+                        <th class="num">Purchases</th>
+                        <th class="num">Total spent</th>
+                        <th>Last purchase</th>
+                        <th class="actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in suppliers %}
+                        <tr data-search="{{ (s['name'] ~ ' ' ~ s['person'] ~ ' ' ~ s['phone'] ~ ' ' ~ s['notes'])|lower }}">
+                            <td>{{ s['name'] }}</td>
+                            <td>{{ s['person'] or '-' }}</td>
+                            <td>{{ s['phone'] or '-' }}</td>
+                            <td>{{ s['notes'] or '-' }}</td>
+                            <td class="num">{{ s['purchases'] }}</td>
+                            <td class="num">{{ s['total']|Rp }}</td>
+                            <td>{{ s['last_date'] or '-' }}</td>
+                            <td class="actions">
+                                <a class="btn btn-small btn-outline"
+                                   href="{{ url_for('suppliers', edit=s['id']) }}">Edit</a>
+                                <form method="POST"
+                                      action="{{ url_for('delete_supplier', supplier_id=s['id']) }}"
+                                      data-confirm="Delete this supplier? Past expenses keep its name."
+                                      onsubmit="return confirm(this.dataset.confirm);">
+                                    <button class="btn btn-small btn-danger" type="submit">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="empty" id="no-match" hidden>No suppliers match your search.</p>
+        {% else %}
+            <p class="empty">No suppliers yet. Add your first one above.</p>
+        {% endif %}
+    </div>
+
+    <script>
+        const searchBox = document.getElementById("search");
+        const rows = document.querySelectorAll("tbody tr[data-search]");
+        const noMatch = document.getElementById("no-match");
+
+        function filterRows() {
+            const q = searchBox.value.trim().toLowerCase();
+            let shown = 0;
+            rows.forEach(tr => {
+                const match = tr.dataset.search.includes(q);
+                tr.hidden = !match;
+                if (match) shown++;
+            });
+            if (noMatch) noMatch.hidden = shown > 0;
+        }
+        searchBox.addEventListener("input", filterRows);
+        filterRows();
+    </script>
+{% endblock %}

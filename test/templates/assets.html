@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+
+{% block title %}Assets{% endblock %}
+
+{% block content %}
+    {% set is_owner = current_user.role == 'owner' %}
+
+    <h1>Assets</h1>
+    <p class="subtitle">
+        {{ 'Add, edit, or delete your assets.' if is_owner else 'View the list of assets.' }}
+    </p>
+
+    {% if is_owner %}
+        <!-- Add / Edit form -->
+        <div class="card section">
+            <div class="card-head">
+                <h2>{{ 'Edit asset' if editing else 'Add asset' }}</h2>
+                <button class="btn btn-outline btn-small" type="button" id="open-category">+ Add category</button>
+            </div>
+
+            <form method="POST"
+                  action="{{ url_for('update_asset', asset_id=editing['id']) if editing else url_for('add_asset') }}"
+                  class="asset-form">
+
+                <div class="field">
+                    <label for="name">Name</label>
+                    <input id="name" name="name" type="text" required maxlength="100"
+                           value="{{ editing['name'] if editing else '' }}">
+                </div>
+
+                <div class="field">
+                    <label for="category">Category</label>
+                    <select id="category" name="category" required>
+                        <option value="" disabled {{ 'selected' if not editing }}>Select category</option>
+                        {% for c in categories %}
+                            <option value="{{ c['name'] }}"
+                                    {{ 'selected' if editing and editing['category'] == c['name'] }}>
+                                {{ c['name'] }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="quantity">Quantity</label>
+                    <input id="quantity" name="quantity" type="number" step="1" min="0" required
+                           value="{{ editing['quantity'] if editing else 1 }}">
+                </div>
+
+                <div class="field">
+                    <label for="location">Location</label>
+                    <input id="location" name="location" type="text" required maxlength="10"
+                           value="{{ editing['location'] if editing else '' }}">
+                </div>
+
+                <div class="field">
+                    <label for="price">Price (Rp)</label>
+                    <input id="price" name="price" type="number" step="0.01" min="0"
+                           value="{{ editing['price'] if editing else '' }}">
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn" type="submit">{{ 'Save changes' if editing else 'Add asset' }}</button>
+                    {% if editing %}
+                        <a class="btn btn-outline"
+                           href="{{ url_for('assets', **dict(args, page=pager.page)) }}">Cancel</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    {% endif %}
+
+    <!-- Search (reloads shortly after you stop typing) -->
+    <form id="search-form" method="GET" action="{{ url_for('assets') }}" class="filter-bar">
+        {% for k, v in args.items() if k != 'q' and v %}
+            <input type="hidden" name="{{ k }}" value="{{ v }}">
+        {% endfor %}
+        <div class="field grow">
+            <label for="search">Search</label>
+            <input id="search" name="q" type="search" value="{{ q_raw }}"
+                   placeholder="Name, category, or location" autocomplete="off">
+        </div>
+    </form>
+
+    <!-- Table -->
+    <div class="card section table-card">
+        {% if assets %}
+            <table data-server-sort>
+                <thead>
+                    <tr>
+                        {% for h in heads %}
+                            <th class="{{ h.cls }} sortable" aria-sort="{{ h.state }}"><a href="{{ h.url }}">{{ h.label }}</a></th>
+                        {% endfor %}
+                        {% if is_owner %}<th class="actions">Actions</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in assets %}
+                        <tr>
+                            <td>{{ a['name'] }}</td>
+                            <td>{{ a['category_name'] }}</td>
+                            <td class="num">{{ a['quantity'] }}</td>
+                            <td>{{ a['location'] or '-' }}</td>
+                            <td class="num">{{ a['price']|Rp }}</td>
+                            <td>{{ a['added_at'] }}</td>
+                            {% if is_owner %}
+                                <td class="actions">
+                                    <a class="btn btn-small btn-outline"
+                                       href="{{ url_for('assets', **dict(args, edit=a['id'], page=pager.page)) }}">Edit</a>
+                                    <form method="POST"
+                                          action="{{ url_for('delete_asset', asset_id=a['id']) }}"
+                                          onsubmit="return confirm('Delete this asset?');">
+                                        <button class="btn btn-small btn-danger" type="submit">Delete</button>
+                                    </form>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">{{ 'No assets match your search.' if q else 'No assets yet.' }}</p>
+        {% endif %}
+    </div>
+
+    {{ render_pager(pager, 'assets', args) }}
+
+    {% if is_owner %}
+        <!-- Add category popup -->
+        <dialog id="category-dialog" class="dialog">
+            <form method="POST" action="{{ url_for('add_category') }}">
+                <h2>Add category</h2>
+                <div class="field">
+                    <label for="category-name">Category name</label>
+                    <input id="category-name" name="name" type="text" required maxlength="50">
+                </div>
+                <input type="hidden" name="edit_id" value="{{ editing['id'] if editing else '' }}">
+                <div class="form-actions">
+                    <button class="btn" type="submit">Add category</button>
+                    <button class="btn btn-outline" type="button" id="close-category">Cancel</button>
+                </div>
+            </form>
+        </dialog>
+
+        <script>
+            const dialog = document.getElementById("category-dialog");
+            document.getElementById("open-category").onclick = () => dialog.showModal();
+            document.getElementById("close-category").onclick = () => dialog.close();
+        </script>
+    {% endif %}
+
+    <script>
+        const searchForm = document.getElementById("search-form");
+        const searchBox = document.getElementById("search");
+        let searchTimer = null;
+
+        searchBox.addEventListener("input", () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => searchForm.submit(), 400);
+        });
+
+        // After the reload, keep typing where you left off
+        if (searchBox.value) {
+            searchBox.focus();
+            searchBox.setSelectionRange(searchBox.value.length, searchBox.value.length);
+        }
+    </script>
+
+    <script>
+        document.querySelectorAll("table[data-server-sort] th.sortable").forEach(th => {
+            const link = th.querySelector("a");
+            if (!link) return;
+            th.style.cursor = "pointer";
+            th.addEventListener("click", e => {
+                if (e.target !== link) window.location = link.href;
+            });
+        });
+    </script>
+{% endblock %}

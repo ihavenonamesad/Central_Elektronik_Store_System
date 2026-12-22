@@ -1,0 +1,490 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+
+{% block title %}Expenditure{% endblock %}
+
+{% block content %}
+    {% set keep = args %}
+
+    <h1>Expenditure</h1>
+    <p class="subtitle">Add, edit, or delete your expenses. Toko items also add stock to Assets.</p>
+
+    <!-- Add / Edit form -->
+    <div class="card section">
+        <div class="card-head">
+            <h2>{{ 'Edit expense' if editing else 'Add expense' }}</h2>
+            <button class="btn btn-outline btn-small" type="button" id="open-category">+ Add category</button>
+        </div>
+
+        <form method="POST"
+              action="{{ url_for('update_expense', expense_id=editing['id']) if editing else url_for('add_expense') }}"
+              class="asset-form">
+
+            <!-- Pribadi / other: type a name -->
+            <div class="field" id="name-field">
+                <label for="name">Name</label>
+                <input id="name" name="name" type="text" maxlength="100"
+                       value="{{ editing['name'] if editing and not editing['asset_id'] else '' }}">
+            </div>
+
+            <!-- Toko: search and pick an existing asset (searched on the server) -->
+            <div class="field" id="asset-field" hidden>
+                <label for="asset-search">Asset (stock goes up)</label>
+                <div class="combo" id="asset-combo">
+                    <input id="asset-search" class="combo-input" type="text"
+                           placeholder="Type to search assets..." autocomplete="off"
+                           role="combobox" aria-expanded="false" aria-controls="asset-list"
+                           value="{{ editing_asset['name'] ~ ' (stock: ' ~ editing_asset['quantity'] ~ ')' if editing_asset else '' }}">
+                    <input class="combo-value" name="asset_id" type="hidden"
+                           value="{{ editing['asset_id'] if editing and editing['asset_id'] else '' }}">
+
+                    <ul id="asset-list" class="combo-list" role="listbox" hidden>
+                        <li class="combo-empty" hidden>No matches.</li>
+                    </ul>
+                </div>
+                <small class="muted" id="asset-hint"{% if not editing_last %} hidden{% endif %}>{% if editing_last %}Last bought at {{ editing_last['price']|Rp }} each{% if editing_last['supplier'] %} from {{ editing_last['supplier'] }}{% endif %} on {{ editing_last['d'] }}.{% endif %}</small>
+            </div>
+
+            <div class="field">
+                <label for="category">Category</label>
+                <select id="category" name="category" required>
+                    <option value="" disabled {{ 'selected' if not editing }}>Select category</option>
+                    {% for c in categories %}
+                        <option value="{{ c['name'] }}"
+                                {{ 'selected' if editing and editing['category'] == c['name'] }}>
+                            {{ c['name'] }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="amount">Amount</label>
+                <input id="amount" name="amount" type="number" step="1" min="0" required
+                       value="{{ editing['amount'] if editing else '' }}">
+            </div>
+
+            <div class="field">
+                <label for="price">Price (Rp)</label>
+                <input id="price" name="price" type="number" step="0.01" min="0" required
+                       value="{{ editing['price'] if editing else '' }}">
+            </div>
+
+            <!-- Toko: optional supplier, with a quick "+ Add" -->
+            <div class="field" id="supplier-field" hidden>
+                <label for="supplier-search">Supplier <span class="muted">(optional)</span></label>
+                <div class="combo-with-btn">
+                    <div class="combo" id="supplier-combo">
+                        <input id="supplier-search" class="combo-input" type="text"
+                               placeholder="Type to search suppliers..." autocomplete="off"
+                               role="combobox" aria-expanded="false" aria-controls="supplier-list"
+                               value="{{ editing_supplier['name'] if editing_supplier else '' }}">
+                        <input class="combo-value" name="supplier_id" type="hidden"
+                               value="{{ editing_supplier['id'] if editing_supplier else '' }}">
+
+                        <ul id="supplier-list" class="combo-list" role="listbox" hidden>
+                            {% for s in suppliers %}
+                                <li role="option"
+                                    data-id="{{ s['id'] }}"
+                                    data-label="{{ s['name'] }}"
+                                    data-search="{{ (s['name'] ~ ' ' ~ s['phone'])|lower }}">
+                                    <strong>{{ s['name'] }}</strong>
+                                    <small>{{ s['phone'] }}</small>
+                                </li>
+                            {% endfor %}
+                            <li class="combo-empty" hidden>No suppliers match.</li>
+                        </ul>
+                    </div>
+                    <button class="btn btn-outline" type="button" id="open-supplier">+ Add</button>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn" type="submit">{{ 'Save changes' if editing else 'Add expense' }}</button>
+                {% if editing %}
+                    <a class="btn btn-outline"
+                       href="{{ url_for('expenditure', **dict(keep, page=pager.page)) }}">Cancel</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Search and filter -->
+    <form method="GET" action="{{ url_for('expenditure') }}" class="filter-bar">
+        {% if kind != 'all' %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+        {% if args.size %}<input type="hidden" name="size" value="{{ args.size }}">{% endif %}
+
+        <div class="field grow">
+            <label for="search">Search</label>
+            <input id="search" name="q" type="search" value="{{ q }}" placeholder="Name, category, or supplier">
+        </div>
+
+        <div class="field">
+            <label for="filter-month">Month</label>
+            <select id="filter-month" name="month" onchange="this.form.submit()">
+                <option value="">All months</option>
+                {% for m in ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
+                    <option value="{{ loop.index }}" {{ 'selected' if month == loop.index }}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="filter-year">Year</label>
+            <select id="filter-year" name="year" onchange="this.form.submit()">
+                <option value="">All years</option>
+                {% for y in years %}
+                    <option value="{{ y }}" {{ 'selected' if year == y }}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button class="btn" type="submit">Search</button>
+        {% if month or year or q or kind != 'all' %}
+            <a class="btn btn-outline" href="{{ url_for('expenditure') }}">Reset</a>
+        {% endif %}
+    </form>
+
+    <!-- All / Toko / Pribadi -->
+    <nav class="tabs" aria-label="Expense type">
+        {% for key, label in [('all', 'All'), ('toko', 'Toko'), ('pribadi', 'Pribadi')] %}
+            <a class="tab {{ 'active' if kind == key }}"
+               href="{{ url_for('expenditure', month=month, year=year, q=q or None, kind=(key if key != 'all' else None)) }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+
+    <!-- Table -->
+    <div class="card section table-card">
+        {% if expenses %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Category</th>
+                        <th>Supplier</th>
+                        <th class="num">Amount</th>
+                        <th class="num">Price</th>
+                        <th>Date added</th>
+                        <th class="actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in expenses %}
+                        <tr>
+                            <td>
+                                <span>
+                                    {{ e['name'] }}
+                                    {% if e['asset_id'] %}<br><small class="muted">added to stock</small>{% endif %}
+                                </span>
+                            </td>
+                            <td>{{ e['category_name'] }}</td>
+                            <td>{{ e['supplier_name'] or '-' }}</td>
+                            <td class="num">{{ e['amount'] }}</td>
+                            <td class="num">{{ e['price']|Rp }}</td>
+                            <td>{{ e['added_at'] }}</td>
+                            <td class="actions">
+                                <a class="btn btn-small btn-outline"
+                                   href="{{ url_for('expenditure', **dict(keep, edit=e['id'], page=pager.page)) }}">Edit</a>
+                                <form method="POST"
+                                      action="{{ url_for('delete_expense', expense_id=e['id']) }}"
+                                      data-confirm="{{ 'Delete this expense? Its stock will be taken back out of Assets.' if e['asset_id'] else 'Delete this expense?' }}"
+                                      onsubmit="return confirm(this.dataset.confirm);">
+                                    <button class="btn btn-small btn-danger" type="submit">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% elif month or year or q or kind != 'all' %}
+            <p class="empty">No expenses match your filters.</p>
+        {% else %}
+            <p class="empty">No expenses yet. Add your first one above.</p>
+        {% endif %}
+    </div>
+
+    {{ render_pager(pager, 'expenditure', args) }}
+
+    <!-- Add category popup -->
+    <dialog id="category-dialog" class="dialog">
+        <form method="POST" action="{{ url_for('add_expense_category') }}">
+            <h2>Add category</h2>
+            <div class="field">
+                <label for="category-name">Category name</label>
+                <input id="category-name" name="name" type="text" required maxlength="50">
+            </div>
+            <input type="hidden" name="edit_id" value="{{ editing['id'] if editing else '' }}">
+            <div class="form-actions">
+                <button class="btn" type="submit">Add category</button>
+                <button class="btn btn-outline" type="button" id="close-category">Cancel</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Add supplier popup (saves without leaving the page) -->
+    <dialog id="supplier-dialog" class="dialog">
+        <form id="supplier-form" data-url="{{ url_for('quick_add_supplier') }}">
+            <h2>Add supplier</h2>
+            <div class="field">
+                <label for="supplier-name">Supplier name</label>
+                <input id="supplier-name" name="name" type="text" required maxlength="100" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="supplier-phone">Phone (optional)</label>
+                <input id="supplier-phone" name="phone" type="tel" maxlength="30" autocomplete="off">
+            </div>
+            <p class="flash flash-error" id="supplier-error" hidden></p>
+            <div class="form-actions">
+                <button class="btn" type="submit">Add supplier</button>
+                <button class="btn btn-outline" type="button" id="close-supplier">Cancel</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        const lookupUrl = "{{ url_for('asset_lookup') }}";
+
+        // ----- Popups -----
+        const categoryDialog = document.getElementById("category-dialog");
+        document.getElementById("open-category").onclick = () => categoryDialog.showModal();
+        document.getElementById("close-category").onclick = () => categoryDialog.close();
+
+        const supplierDialog = document.getElementById("supplier-dialog");
+        const supplierForm = document.getElementById("supplier-form");
+        const supplierError = document.getElementById("supplier-error");
+        document.getElementById("open-supplier").onclick = () => {
+            supplierError.hidden = true;
+            supplierDialog.showModal();
+            document.getElementById("supplier-name").focus();
+        };
+        document.getElementById("close-supplier").onclick = () => supplierDialog.close();
+
+        // ----- Searchable dropdown (type to filter, click to pick) -----
+        // opts.remote: a function that builds the search URL. The list then comes from the server.
+        function makeCombo(root, opts = {}) {
+            const input = root.querySelector(".combo-input");
+            const hidden = root.querySelector(".combo-value");
+            const list = root.querySelector(".combo-list");
+            const emptyMsg = list.querySelector(".combo-empty");
+            let active = -1, timer = null, reqId = 0;
+
+            const options = () => [...list.querySelectorAll("li[data-id]")];
+            const visible = () => options().filter(li => !li.hidden);
+
+            function validate() {
+                if (hidden.value) input.setCustomValidity("");
+                else if (input.value.trim() || opts.required) input.setCustomValidity("Pick one from the list.");
+                else input.setCustomValidity("");
+            }
+            function openList() {
+                list.hidden = false;
+                input.setAttribute("aria-expanded", "true");
+            }
+            function setActive(i) {
+                const vis = visible();
+                vis.forEach(li => li.classList.remove("active"));
+                active = i;
+                if (i >= 0 && vis[i]) {
+                    vis[i].classList.add("active");
+                    vis[i].scrollIntoView({ block: "nearest" });
+                }
+            }
+            function closeList() {
+                list.hidden = true;
+                input.setAttribute("aria-expanded", "false");
+                setActive(-1);
+            }
+
+            // Short local list: hide the entries that do not match
+            function filterList() {
+                const q = input.value.trim().toLowerCase();
+                let shown = 0;
+                options().forEach(li => {
+                    const match = li.dataset.search.includes(q);
+                    li.hidden = !match;
+                    if (match) shown++;
+                });
+                emptyMsg.hidden = shown > 0;
+                setActive(-1);
+            }
+
+            // Long list: ask the server (it sends at most 30 matches)
+            async function loadRemote() {
+                const id = ++reqId;
+                emptyMsg.textContent = "Searching...";
+                emptyMsg.hidden = false;
+                try {
+                    const res = await fetch(opts.remote(input.value.trim()));
+                    if (!res.ok) throw new Error("bad response");
+                    const items = await res.json();
+                    if (id !== reqId) return;               // a newer search is already running
+                    options().forEach(li => li.remove());
+                    items.forEach(it => {
+                        const r = opts.toOption(it);
+                        addOption(r.id, r.name, r.small, r.data);
+                    });
+                    emptyMsg.textContent = "No matches.";
+                    emptyMsg.hidden = items.length > 0;
+                    setActive(-1);
+                } catch (e) {
+                    if (id === reqId) {
+                        emptyMsg.textContent = "Could not load. Try again.";
+                        emptyMsg.hidden = false;
+                    }
+                }
+            }
+
+            function refresh(now) {
+                if (!opts.remote) { filterList(); return; }
+                clearTimeout(timer);
+                if (now) loadRemote();
+                else timer = setTimeout(loadRemote, 250);
+            }
+
+            function choose(li) {
+                hidden.value = li.dataset.id;
+                input.value = li.dataset.label;
+                validate();
+                closeList();
+                if (opts.onPick) opts.onPick(li);
+            }
+            function bind(li) {
+                // mousedown (not click) so the input does not lose focus first
+                li.addEventListener("mousedown", e => { e.preventDefault(); choose(li); });
+            }
+            function addOption(id, name, small, data = {}) {
+                const li = document.createElement("li");
+                li.setAttribute("role", "option");
+                li.dataset.id = id;
+                li.dataset.label = data.label || name;
+                li.dataset.search = (name + " " + small).toLowerCase();
+                Object.keys(data).forEach(k => { if (k !== "label") li.dataset[k] = data[k]; });
+                const strong = document.createElement("strong");
+                strong.textContent = name;
+                const sm = document.createElement("small");
+                sm.textContent = small;
+                li.append(strong, sm);
+                list.insertBefore(li, emptyMsg);
+                bind(li);
+                return li;
+            }
+
+            input.addEventListener("input", () => {
+                hidden.value = "";                       // typing clears the earlier pick
+                validate();
+                if (opts.onClear) opts.onClear();
+                refresh(false);
+                openList();
+            });
+            input.addEventListener("focus", () => { refresh(true); openList(); input.select(); });
+            input.addEventListener("click", () => { if (list.hidden) { refresh(true); openList(); } });
+            input.addEventListener("keydown", e => {
+                const vis = visible();
+                if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    openList();
+                    setActive(Math.min(active + 1, vis.length - 1));
+                } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setActive(Math.max(active - 1, 0));
+                } else if (e.key === "Enter" && !list.hidden && vis[active]) {
+                    e.preventDefault();
+                    choose(vis[active]);
+                } else if (e.key === "Escape") {
+                    closeList();
+                }
+            });
+            // Clicking elsewhere closes the list and puts back the picked name
+            document.addEventListener("mousedown", e => {
+                if (!root.contains(e.target)) {
+                    closeList();
+                    const picked = options().find(li => li.dataset.id === hidden.value);
+                    if (picked) input.value = picked.dataset.label;
+                }
+            });
+
+            options().forEach(bind);
+            validate();
+
+            return { input, hidden, choose, addOption, validate };
+        }
+
+        // ----- Last purchase hint under the asset -----
+        const hintEl = document.getElementById("asset-hint");
+        function showHint(li) {
+            if (!li || !li.dataset.lastPrice) { hintEl.hidden = true; return; }
+            const price = "Rp " + Number(li.dataset.lastPrice)
+                .toLocaleString("id-ID", { maximumFractionDigits: 2 });
+            let text = "Last bought at " + price + " each";
+            if (li.dataset.lastSupplier) text += " from " + li.dataset.lastSupplier;
+            text += " on " + li.dataset.lastDate + ".";
+            hintEl.textContent = text;
+            hintEl.hidden = false;
+        }
+
+        const assetCombo = makeCombo(document.getElementById("asset-combo"), {
+            required: true,
+            onPick: showHint,
+            onClear: () => showHint(null),
+            remote: q => lookupUrl + "?last=1&exclude={{ editing['id'] if editing else 0 }}&q=" + encodeURIComponent(q),
+            toOption: it => {
+                const data = { label: it.name + " (stock: " + it.stock + ")" };
+                if (it.last) {
+                    data.lastPrice = it.last.price;
+                    data.lastDate = it.last.date;
+                    data.lastSupplier = it.last.supplier;
+                }
+                return { id: it.id, name: it.name, small: "stock: " + it.stock, data: data };
+            }
+        });
+        const supplierCombo = makeCombo(document.getElementById("supplier-combo"));
+
+        // ----- Save a new supplier without leaving the form -----
+        supplierForm.addEventListener("submit", async e => {
+            e.preventDefault();
+            supplierError.hidden = true;
+            try {
+                const res = await fetch(supplierForm.dataset.url, {
+                    method: "POST",
+                    body: new FormData(supplierForm)
+                });
+                const data = await res.json();
+                if (!data.ok) {
+                    supplierError.textContent = data.error;
+                    supplierError.hidden = false;
+                    return;
+                }
+                const li = supplierCombo.addOption(data.id, data.name, data.phone || "");
+                supplierCombo.choose(li);
+                supplierForm.reset();
+                supplierDialog.close();
+            } catch (err) {
+                supplierError.textContent = "Could not save the supplier. Try again.";
+                supplierError.hidden = false;
+            }
+        });
+
+        // ----- Toko = asset + supplier, anything else = type a name -----
+        const categorySelect = document.getElementById("category");
+        const nameField = document.getElementById("name-field");
+        const assetField = document.getElementById("asset-field");
+        const supplierField = document.getElementById("supplier-field");
+        const nameInput = document.getElementById("name");
+
+        function syncCategory() {
+            const toko = categorySelect.value.trim().toLowerCase() === "toko";
+            nameField.hidden = toko;
+            assetField.hidden = !toko;
+            supplierField.hidden = !toko;
+            nameInput.disabled = toko;          // disabled fields are not submitted
+            nameInput.required = !toko;
+            [assetCombo, supplierCombo].forEach(c => {
+                c.input.disabled = !toko;
+                c.hidden.disabled = !toko;
+                c.validate();
+            });
+        }
+        categorySelect.addEventListener("change", syncCategory);
+        syncCategory();
+    </script>
+{% endblock %}

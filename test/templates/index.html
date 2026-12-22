@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% macro pie_card(title, pie, note, money=false) %}
+    <div class="card">
+        <h2>{{ title }}</h2>
+        {% if pie.slices %}
+            <div class="pie-wrap">
+                <div class="pie" data-gradient="{{ pie.gradient }}"
+                    role="img" aria-label="{{ title }} pie chart"></div>
+                <ul class="legend">
+                    {% for i in pie.slices %}
+                        <li>
+                            <span class="dot" data-color="{{ i.color }}"></span>
+                            <span class="legend-label">{{ i.label }}</span>
+                            <span class="legend-value">
+                                {{ i.value|Rp(0) if money else '{:,.0f}'.format(i.value) }}
+                                <small>{{ '{:.0f}'.format(i.pct) }}%</small>
+                            </span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <p class="muted chart-note">{{ note }}</p>
+        {% else %}
+            <p class="empty">No data yet.</p>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% block content %}
+    <h1>Dashboard</h1>
+    <p class="subtitle">An overview of your assets, orders, and expenses.</p>
+
+    <!-- Numbers -->
+    <div class="stat-grid">
+        <div class="stat">
+            <span class="stat-label">Asset types</span>
+            <span class="stat-value">{{ d.asset_types }}</span>
+            <span class="stat-note">{{ '{:,}'.format(d.units) }} units in stock</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Stock value</span>
+            <span class="stat-value">{{ d.stock_value|Rp(0) }}</span>
+            <span class="stat-note">quantity &times; price</span>
+        </div>
+        <div class="stat {{ 'stat-warn' if d.low_count }}">
+            <span class="stat-label">Low stock</span>
+            <span class="stat-value">{{ d.low_count }}</span>
+            <span class="stat-note">{{ d.low_threshold }} units or fewer</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Orders this month</span>
+            <span class="stat-value">{{ d.orders_month|Rp(0) }}</span>
+            <span class="stat-note">{{ d.orders_total|Rp(0) }} all time</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Expenses this month</span>
+            <span class="stat-value">{{ d.spend_month|Rp(0) }}</span>
+            <span class="stat-note">{{ d.spend_total|Rp(0) }} all time</span>
+        </div>
+    </div>
+
+    <!-- Pie charts -->
+    <div class="chart-grid">
+        {{ pie_card('Stock by category', d.pie_assets, 'Units in stock per category.') }}
+        {{ pie_card('Expenses by category', d.pie_spend, 'Amount × price per category.', true) }}
+    </div>
+
+    <!-- Monthly bars -->
+    <div class="card section">
+        <div class="card-head">
+            <h2>Last 6 months</h2>
+            <div class="bar-legend">
+                <span><span class="dot dot-orders"></span>Orders</span>
+                <span><span class="dot dot-spend"></span>Expenses</span>
+            </div>
+        </div>
+        <div class="bars">
+            {% for m in d.months %}
+                <div class="bar-col">
+                    <div class="bar-pair">
+                        <div class="bar bar-orders" data-height="{{ m.orders_pct }}"
+                            title="Orders: {{ m.orders|Rp(0) }}"></div>
+                        <div class="bar bar-spend" data-height="{{ m.spend_pct }}"
+                            title="Expenses: {{ m.spend|Rp(0) }}"></div>
+                    </div>
+                    <span class="bar-label">{{ m.label }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="chart-grid">
+        <!-- Low stock -->
+        <div class="card table-card">
+            <h2 class="table-title">Low stock</h2>
+            {% if d.low_stock %}
+                <table>
+                    <thead>
+                        <tr><th>Name</th><th>Category</th><th>Location</th><th class="num">Qty</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for a in d.low_stock %}
+                            <tr>
+                                <td>{{ a['name'] }}</td>
+                                <td>{{ a['category'] }}</td>
+                                <td>{{ a['location'] }}</td>
+                                <td class="num"><strong class="{{ 'text-danger' if a['qty'] == 0 }}">{{ a['qty'] }}</strong></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="empty">Everything is well stocked.</p>
+            {% endif %}
+        </div>
+
+        <!-- Top ordered -->
+        <div class="card">
+            <h2>Top ordered assets</h2>
+            {% if d.top_assets %}
+                <ul class="hbars">
+                    {% for t in d.top_assets %}
+                        <li>
+                            <div class="hbar-head">
+                                <span>{{ t.label }}</span>
+                                <strong>{{ t.value }}</strong>
+                            </div>
+                            <div class="hbar-track">
+                                <div class="hbar-fill" data-width="{{ t.pct }}"></div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="empty">No orders submitted yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Recent orders -->
+    <div class="card section table-card">
+        <h2 class="table-title">Recent orders</h2>
+        {% if d.recent_orders %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Price</th>
+                        <th class="num">Total</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in d.recent_orders %}
+                        <tr>
+                            <td>{{ o['name'] }}</td>
+                            <td class="num">{{ o['qty'] }}</td>
+                            <td class="num">{{ o['price']|Rp }}</td>
+                            <td class="num">{{ o['total']|Rp }}</td>
+                            <td>{{ o['added_at'] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">No orders submitted yet.</p>
+        {% endif %}
+    </div>
+    <script>
+    document.querySelectorAll("[data-gradient]").forEach(el =>
+        el.style.background = "conic-gradient(" + el.dataset.gradient + ")");
+    document.querySelectorAll("[data-color]").forEach(el =>
+        el.style.background = el.dataset.color);
+    document.querySelectorAll("[data-height]").forEach(el =>
+        el.style.height = el.dataset.height + "%");
+    document.querySelectorAll("[data-width]").forEach(el =>
+        el.style.width = el.dataset.width + "%");
+</script>
+{% endblock %}

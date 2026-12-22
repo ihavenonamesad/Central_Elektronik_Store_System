@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+
+{% block title %}Orders{% endblock %}
+
+{% block content %}
+    <div class="page-head">
+        <div>
+            <h1>Orders</h1>
+            <p class="subtitle">Build an order, then submit it to take the stock out.</p>
+        </div>
+        <button class="btn" type="button" id="open-order">Order</button>
+    </div>
+    {% if invoice %}
+        <div class="flash flash-success invoice-note">
+            <span>Invoice {{ invoice[:-4] }} is ready.</span>
+            <a class="btn btn-small" id="invoice-link"
+            href="{{ url_for('invoice_file', name=invoice) }}" download>Download invoice</a>
+        </div>
+        <script>document.getElementById("invoice-link").click();</script>
+    {% endif %}
+    {% if not shift %}
+        <div class="flash flash-error">
+            The cash drawer is closed, so orders can't be submitted.
+            <a href="{{ url_for('drawer') }}">Open the drawer</a>
+        </div>
+    {% endif %}
+    <!-- The order -->
+    <div class="card section table-card">
+        <div class="order-head">
+            <h2 class="table-title">Order</h2>
+
+            <form method="POST" action="{{ url_for('set_discount_mode') }}" class="mode-switch">
+                <span class="mode-label">Discount</span>
+                <label class="mode-opt">
+                    <input type="radio" name="mode" value="item"
+                           {{ 'checked' if mode == 'item' }} onchange="this.form.submit()">
+                    <span>Per product</span>
+                </label>
+                <label class="mode-opt">
+                    <input type="radio" name="mode" value="total"
+                           {{ 'checked' if mode == 'total' }} onchange="this.form.submit()">
+                    <span>Whole order</span>
+                </label>
+            </form>
+        </div>
+
+        <!-- The per-product discount boxes in the table belong to this form -->
+        <form id="item-discounts" method="POST" action="{{ url_for('set_item_discounts') }}"></form>
+
+        {% if lines %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Price</th>
+                        {% if mode == 'item' %}<th class="num">Disc %</th>{% endif %}
+                        <th class="num">Total</th>
+                        <th class="actions">Remove</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for l in lines %}
+                        <tr>
+                            <td>{{ l['name'] }}</td>
+                            <td class="num">{{ l['qty'] }}</td>
+                            <td class="num">{{ l['price']|Rp }}</td>
+                            {% if mode == 'item' %}
+                                <td class="num">
+                                    <input class="line-discount" type="number" min="0" max="{{ max_discount }}" step="0.01"
+                                           name="discount_{{ l['asset_id'] }}" form="item-discounts"
+                                           value="{{ '%g'|format(l['discount']) }}"
+                                           aria-label="Discount percent for {{ l['name'] }}">
+                                </td>
+                            {% endif %}
+                            <td class="num">{{ l['total']|Rp }}</td>
+                            <td class="actions">
+                                <form method="POST" action="{{ url_for('remove_order', asset_id=l['asset_id']) }}">
+                                    <button class="btn btn-icon btn-danger" type="submit"
+                                            aria-label="Remove {{ l['name'] }} from order">&minus;</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">The order is empty. Press Order to add assets.</p>
+        {% endif %}
+
+        <div class="summary">
+            <div class="summary-row">
+                <span>Subtotal</span>
+                <span>{{ subtotal|Rp }}</span>
+                {% if current_user.role != 'owner' %}
+                    <small class="muted">Your discount limit is {{ '%g'|format(max_discount) }}%.</small>
+                {% endif %}
+            </div>
+
+            {% if mode == 'item' %}
+                {% if lines %}
+                    <div class="discount-row">
+                        <span class="muted">Type a percentage on each product, then apply.</span>
+                        <button class="btn btn-outline btn-small" type="submit" form="item-discounts">
+                            Apply discounts
+                        </button>
+                    </div>
+                {% endif %}
+            {% else %}
+                <form method="POST" action="{{ url_for('set_discount') }}" class="discount-row">
+                    <label for="discount">Discount (%)</label>
+                    <div class="discount-input">
+                        <input id="discount" name="discount" type="number" min="0" max="100" step="0.01"
+                               value="{{ '%g'|format(discount) }}">
+                        <button class="btn btn-outline btn-small" type="submit">Apply</button>
+                    </div>
+                </form>
+            {% endif %}
+
+            {% if discount_amount > 0 %}
+                <div class="summary-row discount-amount">
+                    {% if mode == 'total' %}
+                        <span>Discount ({{ '%g'|format(discount) }}%)</span>
+                    {% else %}
+                        <span>Discounts</span>
+                    {% endif %}
+                    <span>&minus;{{ discount_amount|Rp }}</span>
+                </div>
+            {% endif %}
+            <div class="summary-row">
+                <span>PPN ({{ '%g'|format(ppn) }}%)</span>
+                <span>{{ ppn_amount|Rp }}</span>
+            </div>
+
+            {% if current_user.role == 'owner' %}
+                <form method="POST" action="{{ url_for('set_ppn') }}" class="discount-row">
+                    <label for="ppn">Default PPN (%)</label>
+                    <div class="discount-input">
+                        <input id="ppn" name="ppn" type="number" min="0" max="100" step="0.01"
+                            value="{{ '%g'|format(ppn) }}">
+                        <button class="btn btn-outline btn-small" type="submit">Save</button>
+                    </div>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="total-bar">
+            <span>Grand total</span>
+            <span>{{ grand_total|Rp }}</span>
+        </div>
+
+        <div class="submit-bar">
+            <form method="POST" action="{{ url_for('submit_order') }}" class="submit-form"
+                onsubmit="return confirm('Submit this order? The stock will be reduced.');">
+                <input type="hidden" name="ppn" value="{{ '%g'|format(ppn) }}">
+
+                <div class="pay-switch">
+                    <span class="mode-label">Payment</span>
+                    <label class="mode-opt">
+                        <input type="radio" name="payment" value="cash" checked>
+                        <span>Cash</span>
+                    </label>
+                    <label class="mode-opt">
+                        <input type="radio" name="payment" value="qris">
+                        <span>QRIS / Transfer</span>
+                    </label>
+                </div>
+                <button class="btn" type="submit" {{ 'disabled' if not lines or not shift }}>Submit order</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Popup 1: search and pick an asset (searched on the server) -->
+    <dialog id="pick-dialog" class="dialog dialog-wide">
+        <div class="dialog-body">
+            <h2>Select an asset</h2>
+            <input id="search" type="search" placeholder="Search assets..." autocomplete="off">
+
+            <ul class="pick-list" id="pick-list"></ul>
+            <p class="empty" id="pick-status" hidden></p>
+
+            <div class="form-actions">
+                <button class="btn btn-outline" type="button" id="close-pick">Close</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Popup 2: quantity -->
+    <dialog id="qty-dialog" class="dialog">
+        <form method="POST" action="{{ url_for('add_order') }}">
+            <h2>Quantity</h2>
+            <div>
+                <strong id="qty-asset-name"></strong>
+                <p class="muted">Available: <span id="qty-available"></span></p>
+                <p class="muted">Price: <span id="qty-price"></span></p>
+            </div>
+            <input type="hidden" name="asset_id" id="qty-asset-id">
+
+            <div class="field">
+                <label for="qty-input">Quantity</label>
+                <div class="qty-row">
+                    <input id="qty-input" name="quantity" type="number" step="1" min="1" value="1" required>
+                    <button class="btn btn-outline" type="button" id="qty-max">Max</button>
+                </div>
+            </div>
+
+            <p class="line-total">Total: <strong id="qty-total">Rp 0.00</strong></p>
+
+            <div class="form-actions">
+                <button class="btn" type="submit">Add</button>
+                <button class="btn btn-outline" type="button" id="qty-back">Back</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        const lookupUrl = "{{ url_for('asset_lookup') }}";
+        const pickDialog = document.getElementById("pick-dialog");
+        const qtyDialog = document.getElementById("qty-dialog");
+        const searchInput = document.getElementById("search");
+        const pickList = document.getElementById("pick-list");
+        const pickStatus = document.getElementById("pick-status");
+        const qtyInput = document.getElementById("qty-input");
+        let current = null;      // the asset being added
+        let searchTimer = null;
+        let requestId = 0;
+
+        const money = n => "Rp " + n.toLocaleString("en-US", {
+            minimumFractionDigits: 2, maximumFractionDigits: 2
+        });
+
+        // ----- Popup 1: the list comes from the server, at most 30 matches -----
+        function renderList(items) {
+            pickList.innerHTML = "";
+            items.forEach(a => {
+                const li = document.createElement("li");
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "pick-item";
+                btn.disabled = a.available <= 0;
+
+                const main = document.createElement("span");
+                main.className = "pick-main";
+                const strong = document.createElement("strong");
+                strong.textContent = a.name;
+                const small = document.createElement("small");
+                small.textContent = a.category;
+                main.append(strong, small);
+
+                const meta = document.createElement("span");
+                meta.className = "pick-meta";
+                if (a.available > 0) {
+                    meta.append(a.available + " available", document.createElement("br"), money(a.price));
+                } else {
+                    meta.append("Out of stock");
+                }
+
+                btn.append(main, meta);
+                btn.onclick = () => chooseAsset(a);
+                li.appendChild(btn);
+                pickList.appendChild(li);
+            });
+        }
+
+        async function loadAssets() {
+            const id = ++requestId;
+            pickStatus.textContent = "Searching...";
+            pickStatus.hidden = false;
+            try {
+                const res = await fetch(lookupUrl + "?q=" + encodeURIComponent(searchInput.value.trim()));
+                if (!res.ok) throw new Error("bad response");
+                const items = await res.json();
+                if (id !== requestId) return;           // a newer search is already running
+                renderList(items);
+                if (items.length === 0) {
+                    pickStatus.textContent = "No assets match your search.";
+                } else if (items.length >= 30) {
+                    pickStatus.textContent = "Showing the first 30. Type more to narrow the list.";
+                } else {
+                    pickStatus.hidden = true;
+                }
+            } catch (e) {
+                if (id === requestId) pickStatus.textContent = "Could not load the assets. Try again.";
+            }
+        }
+
+        searchInput.addEventListener("input", () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(loadAssets, 250);
+        });
+
+        document.getElementById("open-order").onclick = () => {
+            searchInput.value = "";
+            pickList.innerHTML = "";
+            loadAssets();
+            pickDialog.showModal();
+        };
+        document.getElementById("close-pick").onclick = () => pickDialog.close();
+
+        // ----- Pick an asset, then ask for the quantity -----
+        function chooseAsset(a) {
+            current = a;
+            document.getElementById("qty-asset-id").value = a.id;
+            document.getElementById("qty-asset-name").textContent = a.name;
+            document.getElementById("qty-available").textContent = a.available;
+            document.getElementById("qty-price").textContent = money(a.price);
+            qtyInput.max = a.available;
+            qtyInput.value = 1;
+            updateTotal();
+
+            pickDialog.close();
+            qtyDialog.showModal();
+            qtyInput.select();
+        }
+
+        // ----- Popup 2: quantity -----
+        function updateTotal() {
+            const q = parseInt(qtyInput.value, 10) || 0;
+            document.getElementById("qty-total").textContent = money(q * current.price);
+        }
+        qtyInput.addEventListener("input", () => {
+            if (parseInt(qtyInput.value, 10) > current.available) {
+                qtyInput.value = current.available;      // never above the stock
+            }
+            updateTotal();
+        });
+        document.getElementById("qty-max").onclick = () => {
+            qtyInput.value = current.available;           // Max = everything left
+            updateTotal();
+        };
+        document.getElementById("qty-back").onclick = () => {
+            qtyDialog.close();
+            pickDialog.showModal();
+            searchInput.select();
+        };
+    </script>
+{% endblock %}

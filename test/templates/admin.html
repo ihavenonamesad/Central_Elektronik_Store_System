@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}Admin{% endblock %}
+
+{% block content %}
+    {% set is_self = editing and editing['id'] == current_user.id %}
+
+    <h1>Admin</h1>
+    <p class="subtitle">Manage user accounts and their roles.</p>
+
+    <!-- Add / Edit form -->
+    <div class="card section">
+        <div class="card-head">
+            <h2>{{ 'Edit user' if editing else 'Add user' }}</h2>
+        </div>
+
+        <form method="POST"
+              action="{{ url_for('update_admin', admin_id=editing['id']) if editing else url_for('add_admin') }}"
+              class="asset-form">
+
+            <div class="field">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" required maxlength="100" autocomplete="off"
+                       value="{{ editing['username'] if editing else '' }}">
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <div class="password-wrap">
+                    <input id="password" name="password" type="password" autocomplete="new-password" required
+                        value="{{ editing['password'] if editing else '' }}">
+                    <button class="toggle-pw" type="button" aria-label="Show password">
+                        <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94"/>
+                            <path d="M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                            <path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/>
+                            <line x1="1" y1="1" x2="23" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="role">Role</label>
+                <select id="role" name="role" required {{ 'disabled' if is_self }}>
+                    <option value="" disabled {{ 'selected' if not editing }}>Select role</option>
+                    {% for r in roles %}
+                        <option value="{{ r }}"
+                                {{ 'selected' if editing and editing['role']|lower == r }}>
+                            {{ r|capitalize }}
+                        </option>
+                    {% endfor %}
+                </select>
+                {% if is_self %}
+                    <small class="muted">You can't change your own role.</small>
+                {% endif %}
+            </div>
+
+            <div class="form-actions">
+                <button class="btn" type="submit">{{ 'Save changes' if editing else 'Add user' }}</button>
+                {% if editing %}
+                    <a class="btn btn-outline" href="{{ url_for('admin', q=q or None) }}">Cancel</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Search -->
+    <form method="GET" action="{{ url_for('admin') }}" class="filter-bar">
+        <div class="field grow">
+            <label for="search">Search</label>
+            <input id="search" name="q" type="search" value="{{ q }}" placeholder="Username or role">
+        </div>
+        <button class="btn" type="submit">Search</button>
+        {% if q %}
+            <a class="btn btn-outline" href="{{ url_for('admin') }}">Reset</a>
+        {% endif %}
+    </form>
+
+    <!-- Table -->
+    <div class="card section table-card">
+        {% if users %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>
+                            Password
+                            <button class="btn btn-small btn-outline" type="button" id="pw-all">Show all</button>
+                        </th>
+                        <th>Role</th>
+                        <th class="actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                        <tr>
+                            <td>
+                                <span>
+                                    {{ u['username'] }}
+                                    {% if u['id'] == current_user.id %}<small class="muted">(you)</small>{% endif %}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="pw-cell">
+                                    <span class="pw-text" data-pw="{{ u['password'] }}">{{ '•' * ([u['password']|length, 12]|min) }}</span>
+                                    <button class="pw-btn" type="button" aria-label="Show password">
+                                        <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                        <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94"/>
+                                            <path d="M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                                            <path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/>
+                                            <line x1="1" y1="1" x2="23" y2="23"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                            <td><span class="badge badge-{{ u['role']|lower }}">{{ u['role']|capitalize }}</span></td>
+                            <td class="actions">
+                                <a class="btn btn-small btn-outline"
+                                href="{{ url_for('admin', edit=u['id'], q=q or None) }}">Edit</a>
+                                {% if u['id'] != current_user.id %}
+                                    <form method="POST"
+                                        action="{{ url_for('delete_admin', admin_id=u['id']) }}"
+                                        onsubmit="return confirm('Delete this user?');">
+                                        <button class="btn btn-small btn-danger" type="submit">Delete</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">{{ 'No users match your search.' if q else 'No users yet.' }}</p>
+        {% endif %}
+    </div>
+    <script>
+        const pwCells = document.querySelectorAll(".pw-cell");
+        const pwAll = document.getElementById("pw-all");
+
+        function setVisible(cell, show) {
+            const text = cell.querySelector(".pw-text");
+            const btn = cell.querySelector(".pw-btn");
+            // when hidden, the real password is not even kept in the visible text
+            text.textContent = show ? text.dataset.pw : "\u2022".repeat(Math.min(text.dataset.pw.length, 12));
+            btn.classList.toggle("is-visible", show);
+            btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        }
+
+        function allShown() {
+            return [...pwCells].every(c => c.querySelector(".pw-btn").classList.contains("is-visible"));
+        }
+
+        pwCells.forEach(cell => {
+            cell.querySelector(".pw-btn").onclick = () => {
+                const show = !cell.querySelector(".pw-btn").classList.contains("is-visible");
+                setVisible(cell, show);
+                if (pwAll) pwAll.textContent = allShown() ? "Hide all" : "Show all";
+            };
+        });
+
+        if (pwAll) pwAll.onclick = () => {
+            const show = !allShown();
+            pwCells.forEach(c => setVisible(c, show));
+            pwAll.textContent = show ? "Hide all" : "Show all";
+        };
+    </script>
+{% endblock %}

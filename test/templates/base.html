@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Asset Tracker{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="layout">
+
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <a class="brand" href="{{ url_for('index') }}">Asset Tracker</a>
+                <button class="menu-btn" type="button" id="menu-btn"
+                        aria-label="Open menu" aria-expanded="false" aria-controls="nav-panel">
+                    <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                    </svg>
+                    <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="sidebar-panel" id="nav-panel">
+                <nav class="nav">
+                    {% if current_user.role == 'owner' %}
+                        <a href="{{ url_for('index') }}"
+                           class="{{ 'active' if request.endpoint == 'index' }}">Dashboard</a>
+                    {% endif %}
+
+                    <a href="{{ url_for('assets') }}"
+                       class="{{ 'active' if request.endpoint == 'assets' }}">Assets</a>
+
+                    <a href="{{ url_for('orders') }}"
+                       class="{{ 'active' if request.endpoint == 'orders' }}">Orders</a>
+                    
+                    <a href="{{ url_for('drawer') }}"
+                        class="{{ 'active' if request.endpoint == 'drawer' }}">Drawer</a>
+
+                    {% if current_user.role == 'owner' %}
+                        <a href="{{ url_for('history') }}"
+                            class="{{ 'active' if request.endpoint == 'history' }}">History</a>
+                        <a href="{{ url_for('expenditure') }}"
+                           class="{{ 'active' if request.endpoint == 'expenditure' }}">Expenditure</a>
+                        <a href="{{ url_for('suppliers') }}"
+                            class="{{ 'active' if request.endpoint == 'suppliers' }}">Suppliers</a>
+                        <a href="{{ url_for('admin') }}"
+                           class="{{ 'active' if request.endpoint == 'admin' }}">Admin</a>
+                    {% endif %}
+                </nav>
+
+                <div class="sidebar-footer">
+                    <div class="who">
+                        <strong>{{ current_user.username }}</strong>
+                        <span>{{ current_user.role }}</span>
+                    </div>
+                    <form method="POST" action="{{ url_for('logout') }}">
+                        <button class="btn btn-outline btn-small" type="submit">Log out</button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <main class="content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, message in messages %}
+                    <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+                {% endfor %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='password-toggle.js') }}"></script>
+    <script src="{{ url_for('static', filename='mobile.js') }}"></script>
+    <script src="{{ url_for('static', filename='sort-table.js') }}"></script>
+</body>
+</html>

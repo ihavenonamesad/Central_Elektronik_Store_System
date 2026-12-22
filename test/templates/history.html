@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block title %}History{% endblock %}
+
+{% block content %}
+    <h1>History</h1>
+    <p class="subtitle">Income per day, split by payment method.</p>
+
+    <form method="GET" action="{{ url_for('history') }}" class="filter-bar">
+        <div class="field">
+            <label for="date">Date</label>
+            <input id="date" name="date" type="date" value="{{ picked.isoformat() }}"
+                   onchange="this.form.submit()">
+        </div>
+        {% if not is_today %}
+            <a class="btn btn-outline" href="{{ url_for('history') }}">Today</a>
+        {% endif %}
+    </form>
+
+    <!-- Income for the chosen day -->
+    <div class="stat-grid">
+        <div class="stat">
+            <span class="stat-label">Final income</span>
+            <span class="stat-value">{{ day.final|Rp }}</span>
+            <span class="stat-note">cash counted &minus; {{ 500000|Rp(0) }} + QRIS / Transfer</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Total income</span>
+            <span class="stat-value">{{ day.total|Rp }}</span>
+            <span class="stat-note">{{ day.count }} sale{{ '' if day.count == 1 else 's' }} on {{ picked.strftime('%d %b %Y') }}</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Cash</span>
+            <span class="stat-value">{{ day.cash|Rp }}</span>
+            <span class="stat-note">paid in cash</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">QRIS / Transfer</span>
+            <span class="stat-value">{{ day.qris|Rp }}</span>
+            <span class="stat-note">paid by QRIS or transfer</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">PPN collected</span>
+            <span class="stat-value">{{ day.ppn|Rp }}</span>
+            <span class="stat-note">already included in the totals</span>
+        </div>
+        <div class="stat {{ 'stat-warn' if day.drawer_diff < 0 }}">
+            <span class="stat-label">Cash drawer</span>
+            {% if day.shifts_closed %}
+                <span class="stat-value">{{ day.drawer_diff|abs|Rp }}</span>
+                <span class="stat-note">
+                    {{ 'short' if day.drawer_diff < 0 else ('over' if day.drawer_diff > 0 else 'balanced') }}
+                    across {{ day.shifts_closed }} closed shift{{ '' if day.shifts_closed == 1 else 's' }}
+                </span>
+            {% else %}
+                <span class="stat-value">-</span>
+                <span class="stat-note">no closed drawer yet</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Sales of the day -->
+    <div class="card section table-card">
+        <h2 class="table-title">Sales on {{ picked.strftime('%d %B %Y') }}</h2>
+        {% if sales %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice</th>
+                        <th>Time</th>
+                        <th>Served by</th>
+                        <th>Payment</th>
+                        <th class="num">Items</th>
+                        <th class="num">Total</th>
+                        <th class="actions">Invoice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in sales %}
+                        <tr>
+                            <td>{{ s['invoice'] }}</td>
+                            <td>{{ s['time'] }}</td>
+                            <td>{{ s['served_by'] }}</td>
+                            <td><span class="badge badge-{{ s['payment'] }}">{{ s['payment']|payment }}</span></td>
+                            <td class="num">{{ s['items'] }}</td>
+                            <td class="num">{{ s['total']|Rp }}</td>
+                            <td class="actions">
+                                {% if s['has_pdf'] %}
+                                    <a class="btn btn-small btn-outline"
+                                       href="{{ url_for('invoice_file', name=s['invoice'] ~ '.pdf') }}">PDF</a>
+                                {% else %}
+                                    <span class="muted">-</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">No sales on this day.</p>
+        {% endif %}
+    </div>
+
+    <!-- Cash drawer shifts -->
+    <div class="card section table-card">
+        <h2 class="table-title">Cash drawer, {{ picked.strftime('%d %B %Y') }}</h2>
+        {% if shifts %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Shift</th>
+                        <th class="num">Opening</th>
+                        <th class="num">Cash sales</th>
+                        <th class="num">Expected</th>
+                        <th class="num">Counted</th>
+                        <th class="num">Difference</th>
+                        <th class="num">Cash income</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in shifts %}
+                        <tr>
+                            <td>
+                                <span>
+                                    {{ s['opened_by'] }}, {{ s['opened_time'] }}
+                                    {% if s['closed_time'] %} to {{ s['closed_time'] }}{% endif %}
+                                    {% if s['closed_by'] and s['closed_by'] != s['opened_by'] %}
+                                        <br><small class="muted">closed by {{ s['closed_by'] }}</small>
+                                    {% endif %}
+                                </span>
+                            </td>
+                            <td class="num">{{ s['opening']|Rp }}</td>
+                            <td class="num">{{ s['cash_sales']|Rp }}</td>
+                            <td class="num">{{ s['expected']|Rp }}</td>
+                            {% if s['counted'] is none %}
+                                <td class="num muted">Still open</td>
+                                <td class="num muted">-</td>
+                            {% else %}
+                                <td class="num">{{ s['counted']|Rp }}</td>
+                                <td class="num">
+                                    {% if s['difference'] < 0 %}
+                                        <strong class="text-danger">{{ s['difference']|abs|Rp }} short</strong>
+                                    {% elif s['difference'] > 0 %}
+                                        <strong class="diff-over">{{ s['difference']|Rp }} over</strong>
+                                    {% else %}
+                                        <strong class="diff-ok">Balanced</strong>
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                              <td class="num">
+                                {% if s['cash_income'] is none %}-{% else %}{{ s['cash_income']|Rp }}{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="empty">No drawer was opened on this day.</p>
+        {% endif %}
+    </div>
+    <!-- Every day of the month -->
+    <div class="card section table-card">
+        <h2 class="table-title">Daily income, {{ picked.strftime('%B %Y') }}</h2>
+        {% if month_rows %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th class="num">Cash</th>
+                        <th class="num">QRIS / Transfer</th>
+                        <th class="num">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in month_rows %}
+                        <tr>
+                            <td><a href="{{ url_for('history', date=m['day'].isoformat()) }}">{{ m['day'].strftime('%d %b %Y') }}</a></td>
+                            <td class="num">{{ m['cash']|Rp }}</td>
+                            <td class="num">{{ m['qris']|Rp }}</td>
+                            <td class="num">{{ m['total']|Rp }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="summary">
+                <div class="summary-row"><span>Cash this month</span><span>{{ month.cash|Rp }}</span></div>
+                <div class="summary-row"><span>QRIS / Transfer this month</span><span>{{ month.qris|Rp }}</span></div>
+            </div>
+            <div class="total-bar">
+                <span>Month total</span>
+                <span>{{ month.total|Rp }}</span>
+            </div>
+        {% else %}
+            <p class="empty">No sales in this month.</p>
+        {% endif %}
+    </div>
+{% endblock %}
