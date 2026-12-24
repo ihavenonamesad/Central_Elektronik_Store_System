@@ -1,0 +1,13 @@
+# The app in test/ is a Python (Flask) server that uses MySQL. Netlify can't run
+# Python servers, so the app has to be hosted elsewhere. There is nothing to
+# compile: Netlify publishes only public/, which keeps test/app.py off the site.
+[build]
+  publish = "public"
+
+# When the Flask app is online, uncomment this and set its https address.
+# Every visit is then forwarded to the app instead of showing the holding page.
+# [[redirects]]
+#   from = "/*"
+#   to = "https://your-flask-app.example.com/:splat"
+#   status = 200
+#   force = true
